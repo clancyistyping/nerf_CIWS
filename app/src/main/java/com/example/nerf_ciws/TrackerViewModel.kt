@@ -1,6 +1,8 @@
 package com.example.nerf_ciws
 
 import android.content.Context
+import android.net.wifi.WifiManager
+import android.os.SystemClock
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.core.SurfaceRequest
@@ -8,15 +10,18 @@ import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.lifecycle.awaitInstance
+import androidx.core.content.getSystemService
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import kotlin.time.Duration.Companion.milliseconds
 
 // 4:3 for both preview and analysis, so overlay maths is simple later
 private val resolution4x3 = ResolutionSelector.Builder()
@@ -37,7 +42,7 @@ data class TrackerUiState(
 private val timeFormat = DateTimeFormatter.ofPattern("HH:mm:ss")
 
 class TrackerViewModel : ViewModel() {
-//    camera
+//    camera feed
     private val _surfaceRequest = MutableStateFlow<SurfaceRequest?>(null)
     val surfaceRequest: StateFlow<SurfaceRequest?> = _surfaceRequest.asStateFlow()
 
@@ -56,7 +61,7 @@ class TrackerViewModel : ViewModel() {
             }
     }
 
-//  UI
+//    UI
     private val _ui = MutableStateFlow(TrackerUiState())
     val ui: StateFlow<TrackerUiState> = _ui.asStateFlow()
 
@@ -66,4 +71,18 @@ class TrackerViewModel : ViewModel() {
     }
 
     init { log("App started") }
+
+//    Live Status for wifi and camera
+    @Volatile private var lastFrameMs = 0L
+
+    suspend fun monitorStatus(appContext: Context) {
+        val wifi = appContext.getSystemService<WifiManager>()
+        while (true) {
+            @Suppress("DEPRECATION")
+            val rssi = wifi?.connectionInfo?.rssi ?: -100
+            val cameraOk = SystemClock.elapsedRealtime() - lastFrameMs < 1000
+            _ui.update { it.copy(wifiRssi = rssi, cameraOk = cameraOk) }
+            delay(500.milliseconds)
+        }
+    }
 }

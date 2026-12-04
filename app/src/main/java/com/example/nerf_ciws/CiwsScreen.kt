@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+// Camera
 @Composable
 fun CiwsScreen(
     state: TrackerUiState,
@@ -47,6 +48,7 @@ fun CiwsScreen(
     }
 }
 
+// Log
 @Composable
 private fun LogPanel(logs: List<String>, modifier:  Modifier = Modifier) {
     val listState = rememberLazyListState()
@@ -69,6 +71,7 @@ private fun LogPanel(logs: List<String>, modifier:  Modifier = Modifier) {
     }
 }
 
+// Connection status
 @Composable
 private fun StatusPanel(state: TrackerUiState, modifier: Modifier = Modifier) {
     Column(

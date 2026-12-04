@@ -60,6 +60,8 @@ fun CiwsApp(viewModel: TrackerViewModel = viewModel()) {
         if (granted) viewModel.bindToCamera(context.applicationContext, lifecycleOwner)
     }
 
+    LaunchedEffect(Unit) { viewModel.monitorStatus(context.applicationContext) }
+
     CiwsScreen(
         state = state,
         cameraContent = {
