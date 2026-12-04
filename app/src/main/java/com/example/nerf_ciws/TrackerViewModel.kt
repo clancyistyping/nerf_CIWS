@@ -14,12 +14,30 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 
 // 4:3 for both preview and analysis, so overlay maths is simple later
 private val resolution4x3 = ResolutionSelector.Builder()
     .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY).build()
 
+data class TrackerUiState(
+    val parts: Parts? = null,
+    val logs: List<String> = emptyList(),
+    val part: Part = Part.UPPER,
+    val armed: Boolean = false,
+    val locked: Boolean = false,
+    val espIp: String = "192.168.4.1",
+    val wifiRssi: Int = -100,
+    val cameraOk: Boolean = false,
+    val espOk: Boolean = false,
+)
+
+private val timeFormat = DateTimeFormatter.ofPattern("HH:mm:ss")
+
 class TrackerViewModel : ViewModel() {
+//    camera
     private val _surfaceRequest = MutableStateFlow<SurfaceRequest?>(null)
     val surfaceRequest: StateFlow<SurfaceRequest?> = _surfaceRequest.asStateFlow()
 
@@ -37,4 +55,15 @@ class TrackerViewModel : ViewModel() {
                 provider.unbindAll()
             }
     }
+
+//  UI
+    private val _ui = MutableStateFlow(TrackerUiState())
+    val ui: StateFlow<TrackerUiState> = _ui.asStateFlow()
+
+    fun log(message: String) {
+        val line = "${LocalTime.now().format(timeFormat)}   $message"
+        _ui.update { it.copy(logs = (it.logs + line).takeLast(300))}
+    }
+
+    init { log("App started") }
 }
