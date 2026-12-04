@@ -5,8 +5,10 @@
     <!-- Tells Google Play that the app uses camera -->
     <uses-feature android:name="android.hardware.camera.any" />
 
-    <!-- Request permission to access camera -->
+    <!-- Request permission from user-->
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
 
     <application
         android:allowBackup="true"
