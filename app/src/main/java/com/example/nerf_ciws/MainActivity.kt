@@ -73,9 +73,14 @@ fun CiwsApp(viewModel: TrackerViewModel = viewModel()) {
                         contentScale = ContentScale.Fit
                     )
                 }
+                Overlay(state)
             } else {
                 Text("Camera permission needed", Modifier.align(Alignment.Center))
             }
         },
+        onIpChange = viewModel::setEspIp,
+        onConnect = viewModel::connect,
+        onArmedChange = viewModel::setArmed,
+        onPartSelected = viewModel::selectPart,
     )
 }

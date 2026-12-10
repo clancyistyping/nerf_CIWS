@@ -14,6 +14,7 @@ import androidx.camera.lifecycle.awaitInstance
 import androidx.core.content.getSystemService
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.update
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.Executors
+import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 
 // 4:3 for both preview and analysis, so overlay maths is simple later
@@ -85,7 +87,7 @@ class TrackerViewModel : ViewModel() {
             @Suppress("DEPRECATION")
             val rssi = wifi?.connectionInfo?.rssi ?: -100
             val cameraOk = SystemClock.elapsedRealtime() - lastFrameMs < 1000
-            _ui.update { it.copy(wifiRssi = rssi, cameraOk = cameraOk) }
+            _ui.update { it.copy(wifiRssi = rssi, cameraOk = cameraOk, espOk = esp.isConnected)}
             delay(500.milliseconds)
         }
     }
@@ -100,13 +102,61 @@ class TrackerViewModel : ViewModel() {
         .build()
         .apply { setAnalyzer(analysisExecutor, poseAnalyzer) }
 
+//    Communication with ESP board
+    private val esp = EspLink(viewModelScope, ::log)
+
+    fun setEspIp(ip: String) = _ui.update { it.copy(espIp = ip) }
+    fun connect() = esp.connect(_ui.value.espIp.trim())
+    fun selectPart(part: Part) = _ui.update { it.copy(part = part)}
+    fun setArmed(armed: Boolean) {
+        _ui.update { it.copy(armed = armed) }
+        log(if (armed) "ARMED" else "SAFE")
+    }
+
     // temporary: Step 9 turns this into the real tracking logic
+
+    private companion object {
+        const val KP = 1.0f        // gain: command = KP * normalized error
+        const val DEADZONE = 0.08f // "locked" when within +-8% of frame centre
+    }
+
+    private var lastFire = false
+
     private fun onParts(parts: Parts) {
         lastFrameMs = SystemClock.elapsedRealtime()
-        _ui.update { it.copy(parts = parts) }
+        val current = _ui.value
+        val target = parts[current.part]
+
+        if (target == null) { // lost the target: stop everything
+            _ui.update { it.copy(parts = parts, locked = false) }
+            esp.sendTrack(0f, 0f, false)
+            setFire(false)
+            return
+        }
+        // how far the target is from the centre, from -1 to +1
+        val ex = (target.centerX - parts.width / 2f) / (parts.width / 2f)   // + means target is right
+        val ey = (target.centerY - parts.height / 2f) / (parts.height / 2f) // + means target is below
+
+        val pan = (KP * ex).coerceIn(-1f, 1f)
+        val tilt = (-KP * ey).coerceIn(-1f, 1f) // flipped so + means up
+        val locked = abs(ex) < DEADZONE && abs(ey) < DEADZONE
+
+        // Safety: never fire in HEAD mode, and only when ARMED and centred
+        val fire = current.armed && locked && current.part != Part.HEAD
+        esp.sendTrack(pan, tilt, fire)
+        _ui.update { it.copy(parts = parts, locked = locked) }
+        setFire(fire)
+    }
+
+    private fun setFire(fire: Boolean) {
+        if (fire != lastFire) {
+            lastFire = fire
+            log(if (fire) "FIRE signal -> ESP32" else "FIRE released")
+        }
     }
 
     override fun onCleared() {
+        esp.disconnect()
         poseAnalyzer.close()
         analysisExecutor.shutdown()
     }
